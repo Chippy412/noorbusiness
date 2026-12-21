@@ -14,6 +14,7 @@
   }
   function num(n) { return Number(n || 0).toLocaleString(); }
   function pct(a, b) { return b > 0 ? Math.round((a / b) * 1000) / 10 + "%" : "–"; }
+  function longDay(iso) { return new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); }
   function shortDay(iso) { return new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }); }
   function change(now, before) {
     if (!before) return now ? "New this period" : "No change";
@@ -78,17 +79,64 @@
     }).join("");
     var bars = daily.map(function (d, i) {
       var hgt = (H - T - B) * (d.views / max);
-      return '<rect class="mod-an-bar" x="' + (L + i * slot + (slot - bw) / 2).toFixed(1) + '" y="' + (H - B - hgt).toFixed(1) +
-        '" width="' + bw.toFixed(1) + '" height="' + Math.max(hgt, d.views ? 2 : 0).toFixed(1) + '" rx="2"><title>' +
-        esc(shortDay(d.day) + ": " + num(d.views) + (d.views === 1 ? " view" : " views")) + "</title></rect>";
+      return '<rect class="mod-an-bar" data-i="' + i + '" x="' + (L + i * slot + (slot - bw) / 2).toFixed(1) + '" y="' + (H - B - hgt).toFixed(1) +
+        '" width="' + bw.toFixed(1) + '" height="' + Math.max(hgt, d.views ? 2 : 0).toFixed(1) + '" rx="2"/>';
+    }).join("");
+    // One invisible, full-height target per day, so a hover anywhere in that
+    // day's column (or a tap on a phone) shows the tooltip, even on 0-view days.
+    var hits = daily.map(function (d, i) {
+      var clicks = (d.website || 0) + (d.phone || 0) + (d.directions || 0);
+      return '<rect class="mod-an-hit" tabindex="0" data-i="' + i + '" x="' + (L + i * slot).toFixed(1) + '" y="' + T + '" width="' + slot.toFixed(1) + '" height="' + (H - T - B) +
+        '" data-day="' + esc(longDay(d.day)) + '" data-views="' + (d.views || 0) + '" data-website="' + (d.website || 0) + '" data-phone="' + (d.phone || 0) + '" data-directions="' + (d.directions || 0) +
+        '" aria-label="' + esc(longDay(d.day) + ": " + num(d.views) + (d.views === 1 ? " view, " : " views, ") + num(clicks) + (clicks === 1 ? " click" : " clicks")) + '"/>';
     }).join("");
     var ticks = [0, Math.floor((daily.length - 1) / 2), daily.length - 1].filter(function (v, i, a) { return a.indexOf(v) === i; });
     var labels = ticks.map(function (i, k) {
       return '<text class="mod-an-axis" x="' + (L + i * slot + slot / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' +
         (k === 0 && ticks.length > 1 ? "start" : k === ticks.length - 1 && ticks.length > 1 ? "end" : "middle") + '">' + esc(shortDay(daily[i].day)) + "</text>";
     }).join("");
-    return '<svg class="mod-an-chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Views per day, ' +
-      esc(shortDay(daily[0].day)) + " to " + esc(shortDay(daily[daily.length - 1].day)) + '">' + grid + bars + labels + "</svg>";
+    return '<div class="mod-an-chartwrap"><svg class="mod-an-chart" viewBox="0 0 ' + W + " " + H + '" aria-label="Views per day, ' +
+      esc(shortDay(daily[0].day)) + " to " + esc(shortDay(daily[daily.length - 1].day)) + '">' + grid + bars + labels + hits + "</svg>" +
+      '<div class="mod-an-tip" role="status" hidden></div></div>';
+  }
+
+  // Tooltip for the chart above. Bound once on the document, so it works for
+  // every chart however often the panels re-render.
+  function plural(n, one, many) { return num(n) + " " + (Number(n) === 1 ? one : many); }
+  function showTip(hit) {
+    var wrap = hit.closest(".mod-an-chartwrap"), tip = wrap && wrap.querySelector(".mod-an-tip");
+    if (!tip) return;
+    var ds = hit.dataset, w = +ds.website, p = +ds.phone, dir = +ds.directions, clicks = w + p + dir;
+    tip.innerHTML = '<p class="mod-an-tip-day">' + esc(ds.day) + '</p><p class="mod-an-tip-main">' + esc(plural(ds.views, "view", "views")) + "</p>" +
+      '<p class="mod-an-tip-sub">' + esc(plural(clicks, "click", "clicks")) + (clicks ? " (" + [[w, "website"], [p, "phone"], [dir, "directions"]].filter(function (k) { return k[0]; })
+        .map(function (k) { return num(k[0]) + " " + k[1]; }).join(", ") + ")" : "") + "</p>";
+    var on = wrap.querySelector(".mod-an-bar.is-on");
+    if (on) on.classList.remove("is-on");
+    var bar = wrap.querySelector('.mod-an-bar[data-i="' + ds.i + '"]');
+    if (bar) bar.classList.add("is-on");
+    tip.hidden = false;
+    var wr = wrap.getBoundingClientRect(), hr = hit.getBoundingClientRect(), bar2 = bar ? bar.getBoundingClientRect() : hr;
+    var cx = hr.left + hr.width / 2 - wr.left, half = tip.offsetWidth / 2;
+    tip.style.left = Math.min(Math.max(cx, half), wr.width - half) + "px";
+    tip.style.top = Math.max(0, Math.min(bar2.top, hr.bottom - 2) - wr.top - tip.offsetHeight - 8) + "px";
+  }
+  function hideTip(wrap) {
+    var tip = wrap && wrap.querySelector(".mod-an-tip"), on = wrap && wrap.querySelector(".mod-an-bar.is-on");
+    if (tip) tip.hidden = true;
+    if (on) on.classList.remove("is-on");
+  }
+  if (typeof document !== "undefined" && document.addEventListener) {
+    var over = function (e) { var h = e.target.closest && e.target.closest(".mod-an-hit"); if (h) showTip(h); };
+    document.addEventListener("pointerover", over);
+    document.addEventListener("focusin", over);
+    document.addEventListener("pointerout", function (e) {
+      var w = e.target.closest && e.target.closest(".mod-an-chartwrap");
+      if (w && e.pointerType === "mouse" && !(e.relatedTarget && w.contains(e.relatedTarget))) hideTip(w);
+    });
+    document.addEventListener("focusout", function (e) {
+      var w = e.target.closest && e.target.closest(".mod-an-chartwrap");
+      if (w && !(e.relatedTarget && w.contains(e.relatedTarget))) hideTip(w);
+    });
   }
 
   function tile(label, value, sub) {

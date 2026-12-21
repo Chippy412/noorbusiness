@@ -1141,7 +1141,15 @@
   .mod-sheet h3 { margin: 0 0 4px; font-size: 1.1rem; }
   .mod-an-chart { display: block; width: 100%; height: auto; margin-top: 14px; }
   .mod-an-bar { fill: var(--accent); }
-  .mod-an-bar:hover { fill: var(--accent-soft-ink); }
+  .mod-an-bar.is-on { fill: var(--accent-soft-ink); }
+  .mod-an-chartwrap { position: relative; }
+  .mod-an-hit { fill: transparent; cursor: default; outline: none; }
+  .mod-an-hit:focus-visible { stroke: var(--accent); stroke-width: 1.5; }
+  .mod-an-tip { position: absolute; transform: translateX(-50%); pointer-events: none; z-index: 2; white-space: nowrap; padding: 8px 12px; border-radius: 12px; background: var(--ink); color: var(--surface); box-shadow: 0 6px 18px rgba(0,0,0,0.18); font-size: 0.82rem; line-height: 1.35; }
+  .mod-an-tip p { margin: 0; }
+  .mod-an-tip-day { opacity: 0.75; font-size: 0.76rem; font-weight: 700; }
+  .mod-an-tip-main { font-weight: 700; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+  .mod-an-tip-sub { opacity: 0.85; font-variant-numeric: tabular-nums; }
   .mod-an-grid { stroke: var(--hairline); stroke-width: 1; }
   .mod-an-axis { fill: var(--muted); font-size: 11px; font-family: "Manrope", sans-serif; font-variant-numeric: tabular-nums; }
   .mod-an-split { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 14px; }
